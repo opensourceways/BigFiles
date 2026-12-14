@@ -124,7 +124,7 @@ func Init(cfg *config.Config) error {
 	if len(cfg.AllowedRepos) > 0 {
 		allowedRepos = cfg.AllowedRepos
 	} else {
-		allowedRepos = []string{"openeuler", "src-openeuler", "lfs-org", "openeuler-test"}
+		allowedRepos = []string{"openeuler", "src-openeuler", "lfs-org", "openeuler-test", "src-openeuler-sig"}
 	}
 	return nil
 }

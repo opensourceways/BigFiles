@@ -26,6 +26,19 @@
 
 <!-- 以下为实际记录，按时间倒序排列 -->
 
+### 2026-12-25 fix：升级 Go toolchain 至 1.26.12 修复 PR 门禁 Trivy stdlib CVE
+
+- **模式**: fix
+- **修改意图**: PR 门禁 Trivy 扫描报告 23 个 stdlib CVE（当前版本 1.26.6，涉及 crypto/x509、net/http、http2、crypto/tls、mime/multipart、html/template、os 等）。全部 CVE 的最高修复版本为 1.26.12，统一升级覆盖
+- **归档提示词**: 沿用 `.ai/prompts/prompt-fix-20261225.md`
+- **核心改动**:
+  - `go.mod`: toolchain go1.26.6 → go1.26.12（Trivy 从构建产物检测的 stdlib 版本来源）
+  - `DockerFile`: `FROM golang:1.26` → `golang:1.26.12`（钉死补丁版本，避免浮动标签回退）
+  - `.github/workflows/workflow-validation.yml`: 3 处 `go-version: '1.26.5'` → `'1.26.12'`
+  - `CLAUDE.md`: 技术栈描述 toolchain 1.26.5 → 1.26.12
+- **自验证**: `go version` → go1.26.12 ✅；`go test ./server/... ./auth/... ./batch/... ./config/... ./db/... ./utils/... -count=1` 全部 ok ✅（`go build ./...` 在 Windows 上因 main.go 的 Unix-only syscall 失败，为既有问题，与本次改动无关，Linux CI 会覆盖）
+- **经验沉淀**: 修法与 495507c（1.26.5 → 1.26.11）一致；门禁报错出现新 stdlib CVE 时优先升 toolchain 并同步钉死 DockerFile 基础镜像与 CI go-version，避免构建环境与 go.mod 不一致
+
 ### 2026-12-25 feat：github batch 接口白名单通过时允许匿名下载，消除下载时的用户名密码弹窗
 
 - **模式**: feat

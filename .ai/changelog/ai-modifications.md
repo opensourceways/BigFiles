@@ -26,6 +26,17 @@
 
 <!-- 以下为实际记录，按时间倒序排列 -->
 
+### 2026-12-25 feat：github batch 接口白名单通过时允许匿名下载，消除下载时的用户名密码弹窗
+
+- **模式**: feat
+- **修改意图**: `/github/{owner}/{repo}/objects/batch`（`handleGithubBatch`）对所有 operation（含 download）无条件调用 `dealWithGithubAuthError`，无凭据时返回 `401 + LFS-Authenticate: Basic`，导致 Git LFS 客户端下载时弹出用户名/密码提示。而 Gitee 路由（`handleBatch`）仅在 `upload` 或白名单校验失败时才鉴权，download 匿名放行。本次对齐 Gitee 行为
+- **归档提示词**: 用户会话内直接指令（分析结论：github 链路无条件强制鉴权是弹窗根因）
+- **核心改动**:
+  - `server/server.go`：新增包级函数变量 `checkGithubWhitelist`（封装 `auth.CheckGithubRepoOwner`，同时解决其返回未导出类型 `githubRepo` 无法跨包 mock 的问题）；`handleGithubBatch` 中将无条件鉴权改为 `if err := checkGithubWhitelist(userInRepo); req.Operation == "upload" || err != nil { dealWithGithubAuthError(...) }`，与 `handleBatch` 的 Gitee 分支逻辑一致
+  - `server/server_test.go`：新增 3 个测试：`TestHandleGithubBatch_DownloadSkipsAuthWhenWhitelisted`（白名单通过 + 无凭据 download → 200，且断言 auth hook 未被调用、无 LFS-Authenticate 头）、`TestHandleGithubBatch_UploadStillRequiresAuth`（upload 无凭据 → 401）、`TestHandleGithubBatch_DownloadWhitelistFailRequiresAuth`（白名单拒绝 + 无凭据 download → 401）
+- **自验证**: `go build ./server/... ./auth/...` ✅；`go test ./server/... ./auth/... ./batch/... ./config/... ./db/... ./utils/... -count=1` 全部 ok ✅（`go build ./...` 在 Windows 上因 main.go 的 Unix-only syscall 失败，为既有问题，与本次改动无关）
+- **经验沉淀**: 无新增 LL/AP（新功能行为对齐，非 bug 修复）
+
 ### 2026-08-12 test：为 scripts/lfsNameQuery.py 补充 pytest 测试，生成 coverage.xml 供外部 SAST CI 消费
 
 - **模式**: test

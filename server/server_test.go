@@ -1714,6 +1714,79 @@ func TestHandleGithubBatch_DownloadSuccess(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code, "download with valid auth should return 200")
 }
 
+func TestHandleGithubBatch_DownloadSkipsAuthWhenWhitelisted(t *testing.T) {
+	validatecfg.ownerRegexp, _ = regexp.Compile(`^[a-zA-Z]([-_.]?[a-zA-Z0-9]+)*$`)
+	validatecfg.reponameRegexp, _ = regexp.Compile(`^[a-zA-Z0-9_.-]{1,189}[a-zA-Z0-9]$`)
+
+	monkey.Patch(checkGithubWhitelist, func(_ auth.UserInRepo) error { return nil })
+	defer monkey.UnpatchAll()
+
+	// no credentials attached: whitelisted download must not trigger the
+	// LFS-Authenticate credential prompt.
+	body := `{"operation":"download","objects":[]}`
+	req := httptest.NewRequest(http.MethodPost, githubBatchUrlPath, strings.NewReader(body))
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("owner", "owner")
+	rctx.URLParams.Add("repo", "repo")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	s := &server{
+		isGithubAuthorized: func(_ auth.UserInRepo) error {
+			return errors.New("unauthorized: auth hook must not be called for whitelisted download")
+		},
+	}
+	w := httptest.NewRecorder()
+	s.handleGithubBatch(w, req)
+	assert.Equal(t, http.StatusOK, w.Code, "whitelisted download should succeed without credentials")
+	assert.NotContains(t, w.Header().Get("LFS-Authenticate"), "Basic", "no credential prompt expected")
+}
+
+func TestHandleGithubBatch_UploadStillRequiresAuth(t *testing.T) {
+	validatecfg.ownerRegexp, _ = regexp.Compile(`^[a-zA-Z]([-_.]?[a-zA-Z0-9]+)*$`)
+	validatecfg.reponameRegexp, _ = regexp.Compile(`^[a-zA-Z0-9_.-]{1,189}[a-zA-Z0-9]$`)
+
+	monkey.Patch(checkGithubWhitelist, func(_ auth.UserInRepo) error { return nil })
+	defer monkey.UnpatchAll()
+
+	body := `{"operation":"upload","objects":[{"oid":"` + strings.Repeat("a", 64) + `","size":100}]}`
+	req := httptest.NewRequest(http.MethodPost, githubBatchUrlPath, strings.NewReader(body))
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("owner", "owner")
+	rctx.URLParams.Add("repo", "repo")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	s := &server{
+		isGithubAuthorized: func(_ auth.UserInRepo) error { return nil },
+	}
+	w := httptest.NewRecorder()
+	s.handleGithubBatch(w, req)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "upload without credentials must still return 401")
+}
+
+func TestHandleGithubBatch_DownloadWhitelistFailRequiresAuth(t *testing.T) {
+	validatecfg.ownerRegexp, _ = regexp.Compile(`^[a-zA-Z]([-_.]?[a-zA-Z0-9]+)*$`)
+	validatecfg.reponameRegexp, _ = regexp.Compile(`^[a-zA-Z0-9_.-]{1,189}[a-zA-Z0-9]$`)
+
+	monkey.Patch(checkGithubWhitelist, func(_ auth.UserInRepo) error {
+		return errors.New("forbidden: repo has no permission to use this lfs server")
+	})
+	defer monkey.UnpatchAll()
+
+	body := `{"operation":"download","objects":[]}`
+	req := httptest.NewRequest(http.MethodPost, githubBatchUrlPath, strings.NewReader(body))
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("owner", "owner")
+	rctx.URLParams.Add("repo", "repo")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	s := &server{
+		isGithubAuthorized: func(_ auth.UserInRepo) error { return nil },
+	}
+	w := httptest.NewRecorder()
+	s.handleGithubBatch(w, req)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "non-whitelisted download without credentials must return 401")
+}
+
 func TestApplySearchFilter(t *testing.T) {
 	db, err := gorm.Open(nil, &gorm.Config{DryRun: true})
 	assert.Nil(t, err)

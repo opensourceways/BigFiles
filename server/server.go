@@ -983,6 +983,15 @@ func (s *server) dealWithGithubAuthError(userInRepo auth.UserInRepo, w http.Resp
 	return nil
 }
 
+// checkGithubWhitelist mirrors the gitee flow (auth.CheckRepoOwner): it reports
+// whether the repo passes the org whitelist. Kept as a package-level func var so
+// unit tests can stub the auth dependency. When it passes, a download request
+// skips credential auth entirely, matching the /{owner}/{repo}/objects/batch route.
+var checkGithubWhitelist = func(userInRepo auth.UserInRepo) error {
+	_, err := auth.CheckGithubRepoOwner(userInRepo)
+	return err
+}
+
 func (s *server) handleGithubBatch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(contentType, "application/vnd.git-lfs+json")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -1011,8 +1020,12 @@ func (s *server) handleGithubBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.dealWithGithubAuthError(userInRepo, w, r); err != nil {
-		return
+	// mirror the gitee route: a whitelisted repo allows anonymous download,
+	// uploads and whitelist failures still go through credential auth.
+	if err := checkGithubWhitelist(userInRepo); req.Operation == "upload" || err != nil {
+		if err := s.dealWithGithubAuthError(userInRepo, w, r); err != nil {
+			return
+		}
 	}
 
 	resp := s.handleRequestObject(req)

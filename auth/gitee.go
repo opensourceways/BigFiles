@@ -30,8 +30,12 @@ var (
 
 var (
 	allowedRepos        []string
-	uploadPermissions   = []string{"admin", "developer"}
-	downloadPermissions = []string{"admin", "developer", "read"}
+	// GitCode (AtomGit) reports collaborator permission as "read"/"write"/"admin"
+	// (GitHub-style vocabulary), while Gitee reports "read"/"developer"/"admin".
+	// Accept both vocabularies so developer-level (write) collaborators on
+	// GitCode can upload/download LFS objects.
+	uploadPermissions   = []string{"admin", "developer", "write"}
+	downloadPermissions = []string{"admin", "developer", "read", "write"}
 )
 
 const (
